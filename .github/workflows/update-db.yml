@@ -1,0 +1,29 @@
+name: 自动更新 PTCG Live 中文卡库
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish-db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install opencc-python-reimplemented
+      - run: |
+          cd data_pipeline
+          python3 build_card_db.py
+          python3 test_card_db.py
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-db
+          name: PTCG Live 最新中文卡库 (自动构建)
+          files: data_pipeline/output/ptcg_cards.db
+          make_latest: true
