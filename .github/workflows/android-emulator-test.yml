@@ -41,7 +41,7 @@ jobs:
         run: pip install --quiet gdown pillow
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -85,6 +85,61 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Prepare Emulator Test Script
+        run: |
+          cat << 'RUNNER_EOF' > run_emulator_tests.sh
+          #!/usr/bin/env bash
+          set -e
+          mkdir -p test_outputs/track_a test_outputs/track_b
+
+          echo "=== 1. Build & Install Translator Plugin ==="
+          (cd android_app && gradle assembleDebug --no-daemon)
+          adb install -r -g android_app/app/build/outputs/apk/debug/app-debug.apk
+          adb shell appops set com.ptcgl.translator SYSTEM_ALERT_WINDOW allow || true
+
+          echo "=== 2. Push Track B Official Card Frames ==="
+          adb shell mkdir -p /sdcard/Android/data/com.ptcgl.translator/files/batch_cards
+          adb push batch_cards_stage/. /sdcard/Android/data/com.ptcgl.translator/files/batch_cards/
+
+          echo "=== 3. Run Unit Tests + Real Android 14 E2E & Batch Card Audit ==="
+          adb logcat -c
+          set +e
+          (cd android_app && gradle testDebugUnitTest connectedDebugAndroidTest --no-daemon --stacktrace)
+          TEST_EXIT=$?
+          set -e
+
+          adb pull /sdcard/Android/data/com.ptcgl.translator/files/batch_results test_outputs/track_b/ || true
+          adb logcat -d -s PTCGL_E2E PTCGL_BATCH_AUDIT AndroidRuntime TestRunner > test_outputs/track_b/emulator_logcat.txt || true
+
+          if [ -f test_outputs/track_b/batch_results/summary.txt ]; then
+            cat test_outputs/track_b/batch_results/summary.txt
+          fi
+
+          echo "=== 4. Track A: Install & Boot pokemontcgl-1.44.0-r131.apk ==="
+          if [ -f pokemontcgl.apk ]; then
+            adb logcat -c
+            adb install -r -g pokemontcgl.apk > test_outputs/track_a/game_install_log.txt 2>&1 || true
+            cat test_outputs/track_a/game_install_log.txt
+
+            GAME_PKG=$(adb shell pm list packages | grep -i -E 'pokemon|tcg' | grep -v 'com.ptcgl.translator' | head -n 1 | sed 's/package://;s/\r//g')
+            echo "Detected Game Package: ${GAME_PKG:-NONE}" | tee -a test_outputs/track_a/game_install_log.txt
+            if [ -n "$GAME_PKG" ]; then
+              adb shell monkey -p "$GAME_PKG" -c android.intent.category.LAUNCHER 1 || true
+              sleep 10
+              adb exec-out screencap -p > test_outputs/track_a/emulator_game_boot.png || true
+            fi
+            adb logcat -d > test_outputs/track_a/r131_launch_logcat.txt || true
+          fi
+
+          echo "=== 5. Launch Translator MainActivity & Screenshot ==="
+          adb shell am start -n com.ptcgl.translator/.MainActivity || true
+          sleep 3
+          adb exec-out screencap -p > test_outputs/track_a/emulator_plugin_main.png || true
+
+          exit $TEST_EXIT
+          RUNNER_EOF
+          chmod +x run_emulator_tests.sh
+
       - name: Boot Android 14 Emulator & Execute Track A + Track B
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -94,55 +149,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            mkdir -p test_outputs/track_a test_outputs/track_b
-
-            # 1. 编译插件 Debug APK 并推送 Track B 真实卡图到应用专属目录（Android 14 免存储权限）
-            (cd android_app && gradle assembleDebug --no-daemon)
-            adb install -r -g android_app/app/build/outputs/apk/debug/app-debug.apk
-            adb shell appops set com.ptcgl.translator SYSTEM_ALERT_WINDOW allow || true
-
-            adb shell mkdir -p /sdcard/Android/data/com.ptcgl.translator/files/batch_cards
-            adb push batch_cards_stage/. /sdcard/Android/data/com.ptcgl.translator/files/batch_cards/
-
-            # 2. 运行端到端实机测试 + Track B 全卡面批量 OCR 与纯中文翻译质检
-            adb logcat -c
-            set +e
-            (cd android_app && gradle testDebugUnitTest connectedDebugAndroidTest --no-daemon --stacktrace)
-            TEST_EXIT=$?
-            set -e
-
-            # 拉取 Track B 报表与对比预览图
-            adb pull /sdcard/Android/data/com.ptcgl.translator/files/batch_results test_outputs/track_b/ || true
-            adb logcat -d -s PTCGL_E2E PTCGL_BATCH_AUDIT AndroidRuntime TestRunner > test_outputs/track_b/emulator_logcat.txt || true
-
-            if [ -f test_outputs/track_b/batch_results/summary.txt ]; then
-              cat test_outputs/track_b/batch_results/summary.txt
-            fi
-
-            # 3. Track A：在真模拟器中安装 pokemontcgl-1.44.0-r131.apk 并与插件同屏拉起截图
-            if [ -f pokemontcgl.apk ]; then
-              echo "=== Installing pokemontcgl-1.44.0-r131.apk onto Android 14 Emulator ==="
-              adb logcat -c
-              adb install -r -g pokemontcgl.apk > test_outputs/track_a/game_install_log.txt 2>&1 || true
-              cat test_outputs/track_a/game_install_log.txt
-
-              GAME_PKG=$(adb shell pm list packages | grep -i -E 'pokemon|tcg' | grep -v 'com.ptcgl.translator' | head -n 1 | sed 's/package://;s/\r//g')
-              echo "Detected Game Package: ${GAME_PKG:-NONE}" | tee -a test_outputs/track_a/game_install_log.txt
-              if [ -n "$GAME_PKG" ]; then
-                adb shell monkey -p "$GAME_PKG" -c android.intent.category.LAUNCHER 1 || true
-                sleep 10
-                adb exec-out screencap -p > test_outputs/track_a/emulator_game_boot.png || true
-              fi
-              adb logcat -d > test_outputs/track_a/r131_launch_logcat.txt || true
-            fi
-
-            # 4. 启动插件主界面并截图
-            adb shell am start -n com.ptcgl.translator/.MainActivity || true
-            sleep 3
-            adb exec-out screencap -p > test_outputs/track_a/emulator_plugin_main.png || true
-
-            exit $TEST_EXIT
+          script: bash ./run_emulator_tests.sh
 
       - name: Upload Dual-Track Emulator Reports, Previews, Logs & r131 Analysis
         if: always()
