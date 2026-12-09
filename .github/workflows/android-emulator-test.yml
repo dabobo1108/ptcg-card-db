@@ -58,7 +58,7 @@ jobs:
           mkdir -p test_outputs/track_a
           if [ -n "$DRIVE_ID" ]; then
             echo "Downloading pokemontcgl APK from Google Drive ID: $DRIVE_ID"
-            gdown --id "$DRIVE_ID" -O pokemontcgl.apk || echo "WARN: Google Drive download failed. Please check that sharing is set to 'Anyone with the link'."
+            gdown --id "$DRIVE_ID" --fuzzy -O pokemontcgl.apk || echo "WARN: Google Drive download failed. Please check that sharing is set to 'Anyone with the link'."
             if [ -f pokemontcgl.apk ] && [ $(stat -c%s pokemontcgl.apk) -gt 10000000 ]; then
               ls -lh pokemontcgl.apk
               python3 scripts/inspect_community_apk.py pokemontcgl.apk test_outputs/track_a
@@ -68,7 +68,7 @@ jobs:
             fi
           fi
 
-      - name: Track B - Fetch Official English Card Images for Real Emulator Batch Audit
+      - name: Track B - Fetch Official English Card Images into androidTest Assets
         env:
           CARD_SETS: ${{ github.event.inputs.card_batch_sets || 'me02,me01,sv09,sv08' }}
           MAX_CARDS: ${{ github.event.inputs.max_cards || '120' }}
@@ -77,7 +77,7 @@ jobs:
             --db android_app/app/src/main/assets/ptcg_cards.db \
             --sets "$CARD_SETS" \
             --max-cards "$MAX_CARDS" \
-            --out-dir batch_cards_stage
+            --out-dir android_app/app/src/androidTest/assets/batch_cards
 
       - name: Enable KVM for Android Emulator
         run: |
@@ -92,16 +92,11 @@ jobs:
           set -e
           mkdir -p test_outputs/track_a test_outputs/track_b
 
-          echo "=== 1. Build & Install Translator Plugin ==="
-          (cd android_app && gradle assembleDebug --no-daemon)
-          adb install -r -g android_app/app/build/outputs/apk/debug/app-debug.apk
-          adb shell appops set com.ptcgl.translator SYSTEM_ALERT_WINDOW allow || true
+          echo "=== 1. Wake Emulator Screen ==="
+          adb shell input keyevent 224 || true
+          adb shell input keyevent 82 || true
 
-          echo "=== 2. Push Track B Official Card Frames ==="
-          adb shell mkdir -p /sdcard/Android/data/com.ptcgl.translator/files/batch_cards
-          adb push batch_cards_stage/. /sdcard/Android/data/com.ptcgl.translator/files/batch_cards/
-
-          echo "=== 3. Run Unit Tests + Real Android 14 E2E & Batch Card Audit ==="
+          echo "=== 2. Run Unit Tests + Real Android 14 E2E & 120-Card Batch Audit ==="
           adb logcat -c
           set +e
           (cd android_app && gradle testDebugUnitTest connectedDebugAndroidTest --no-daemon --stacktrace)
@@ -115,7 +110,7 @@ jobs:
             cat test_outputs/track_b/batch_results/summary.txt
           fi
 
-          echo "=== 4. Track A: Install & Boot pokemontcgl-1.44.0-r131.apk ==="
+          echo "=== 3. Track A: Install & Boot pokemontcgl-1.44.0-r131.apk ==="
           if [ -f pokemontcgl.apk ]; then
             adb logcat -c
             adb install -r -g pokemontcgl.apk > test_outputs/track_a/game_install_log.txt 2>&1 || true
@@ -131,8 +126,9 @@ jobs:
             adb logcat -d > test_outputs/track_a/r131_launch_logcat.txt || true
           fi
 
-          echo "=== 5. Launch Translator MainActivity & Screenshot ==="
-          adb shell am start -n com.ptcgl.translator/.MainActivity || true
+          echo "=== 4. Launch Translator MainActivity & Screenshot ==="
+          adb shell appops set com.ptcgl.translator SYSTEM_ALERT_WINDOW allow || true
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.ptcgl.translator/.MainActivity || true
           sleep 3
           adb exec-out screencap -p > test_outputs/track_a/emulator_plugin_main.png || true
 
