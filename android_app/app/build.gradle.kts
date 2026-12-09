@@ -11,8 +11,8 @@ android {
         applicationId = "com.ptcgl.translator"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.8.0"
+        versionCode = 10
+        versionName = "1.8.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

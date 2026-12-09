@@ -40,7 +40,7 @@ TCGDEX_BASE = "https://api.tcgdex.net/v2"
 POKEAPI_SPECIES_CSV = (
     "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv"
 )
-DB_VERSION = "5"
+DB_VERSION = "6"
 
 PTCGL_SET_CODE_MAP: Dict[str, str] = {
     "sv01": "SVI", "sv02": "PAL", "sv03": "OBF", "sv03.5": "MEW",
@@ -130,10 +130,12 @@ EXTRA_ATTACK_ZH: Dict[str, str] = {
     "full moon rondo": "满月轮舞曲",
     "illusory impulse": "幻影冲击",
     "stomping waltz": "踏步华尔兹",
+    "fire wing": "火焰之翼",
 }
 
 EXTRA_ABILITY_ZH: Dict[str, str] = {
     "fairy zone": "妖精领域",
+    "excited turbo": "狂热涡轮",
 }
 
 STAPLE_TRAINER_ENERGY_ZH: Dict[str, Tuple[str, str]] = {
@@ -180,6 +182,11 @@ STAPLE_TRAINER_ENERGY_ZH: Dict[str, Tuple[str, str]] = {
     "jumbo ice cream": ("巨无霸冰淇淋", "若自己的战斗宝可梦身上附有3个以上能量，则将其恢复80点HP。"),
     "battle cage": ("对战铁笼", "只要这张竞技场卡在场上，双方备战宝可梦均不会因对手宝可梦的招式或特性被放置伤害指示物。"),
     "sacred charm": ("神圣护符", "附有这张卡的宝可梦受到对手拥有特性的宝可梦的招式伤害-30点。"),
+    "call bell": ("帮忙铃", "这张卡只有在后攻玩家自己的第1个回合才可使用。从自己的牌库选择1张支持者卡，在给对手看过后加入手牌。并且重洗牌库。"),
+    "jasmine s gaze": ("阿蜜的目光", "在下个对手的回合，自己所有宝可梦受到对手宝可梦招式的伤害-30点（计算弱点与抵抗力后）。"),
+    "passho berry": ("福禄果", "附有这张卡的宝可梦受到对手【水】宝可梦招式的伤害时，该伤害-60点，并将这张卡丢弃。"),
+    "brock s scouting": ("小刚的发掘", "从自己的牌库选择最多2张基础宝可梦卡或1张进化宝可梦卡，在给对手看过后加入手牌。并且重洗牌库。"),
+    "n s pp up": ("N的PP提升剂", "从自己的弃牌区选择1张基本能量卡，附于自己备战区的1只「N的宝可梦」身上。"),
     "basic grass energy": ("基本草能量", "提供1个[草]能量。"),
     "basic fire energy": ("基本火能量", "提供1个[火]能量。"),
     "basic water energy": ("基本水能量", "提供1个[水]能量。"),
@@ -208,7 +215,9 @@ PTCG_EFFECT_RULES: List[Tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?i)This attack does (\d+) more damage for each of your Benched Pok[eé]mon\.?"), r"增加自己备战宝可梦数量×\1点伤害。"),
     (re.compile(r"(?i)This attack does (\d+) damage for each Energy attached to this Pok[eé]mon\.?"), r"造成这只宝可梦身上附着的能量数量×\1点伤害。"),
     (re.compile(r"(?i)This attack does (\d+) damage for each damage counter on this Pok[eé]mon\.?"), r"造成这只宝可梦身上伤害指示物数量×\1点伤害。"),
-    (re.compile(r"(?i)The Weakness of each of your opponent's Dragon Pok[eé]mon in play is now Psychic\.?"), "对手场上所有【龙】宝可梦的弱点变为【超】。"),
+    (re.compile(r"(?i)The Weakness of each of your opponent's (?:\{N\}|Dragon) Pok[eé]mon in play is now (?:\{P\}|Psychic)\.?\s*(?:\(Apply Weakness as ×2\.\))?"), "对手场上所有【龙】宝可梦的弱点变为【超】（弱点按×2计算）。"),
+    (re.compile(r"(?i)As often as you like during your turn, if you have any \{R\} Mega Evolution Pok[eé]mon ex in play, you may use this Ability\. Attach a Basic \{R\} Energy card from your hand to 1 of your Benched \{R\} Pok[eé]mon\.?"), "在自己的回合时可任意使用：若自己场上有【火】超级进化宝可梦ex，则可从手牌将1张基本【火】能量卡附于自己备战区的1只【火】宝可梦身上。"),
+    (re.compile(r"「Lunatone」"), "「月石」"),
     (re.compile(r"(?i)Draw (\d+) cards?\.?"), r"从自己的牌库抽\1张卡。"),
     (re.compile(r"(?i)Draw a card\.?"), "从自己的牌库抽1张卡。"),
     (re.compile(r"(?i)Heal (\d+) damage from this Pok[eé]mon\.?"), r"将这只宝可梦恢复\1点HP。"),

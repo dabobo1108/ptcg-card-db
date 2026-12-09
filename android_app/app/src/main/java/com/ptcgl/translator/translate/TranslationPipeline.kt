@@ -211,19 +211,51 @@ class TranslationPipeline(context: Context) {
     private fun lookupDominantCard(parsed: OcrParseResult): CardRecord? {
         val fullLower = parsed.rawText.lowercase()
 
-        // 1. 精确卡号直查（如 PFL #017 / MEG #072）
+        // 1. 精确卡号直查（增加卡名一致性校验，防止全图卡漏读百位如 MEG 163->063 错配成噗噗猪）
         if (!parsed.candidateSetCode.isNullOrBlank() && !parsed.candidateLocalNumber.isNullOrBlank()) {
-            dbHelper.findByCodeAndNumber(parsed.candidateSetCode, parsed.candidateLocalNumber)
-                ?.let { return it }
+            val byCode = dbHelper.findByCodeAndNumber(parsed.candidateSetCode, parsed.candidateLocalNumber)
+            if (byCode != null) {
+                val enNorm = FuzzyMatcher.normalizeName(byCode.nameEn)
+                val tokens = enNorm.split(" ").filter { it.length >= 4 && it != "mega" }
+                val nameConsistent = parsed.candidateCardNames.isEmpty() ||
+                    tokens.any { fullLower.contains(it) } ||
+                    parsed.candidateCardNames.any { FuzzyMatcher.similarity(it, byCode.nameEn) >= 0.45 }
+                if (nameConsistent) return byCode
+            }
         }
 
-        // 2. 按字号从大到小遍历候选卡名 + 招式上下文精准消歧
+        // 2. 构建修饰词优先候选列表（若画面含 Mega / ex / N's / Lillie's / Iono's / Hop's，优先匹配带修饰词版本）
+        val expandedCandidates = linkedSetOf<String>()
+        val hasMega = fullLower.contains("mega ")
+        val hasEx = Regex("""\bex\b""").containsMatchIn(fullLower)
+        val ownerPrefixes = listOf("N's ", "Lillie's ", "Iono's ", "Hop's ", "Team Rocket's ", "Marnie's ")
+            .filter { fullLower.contains(it.lowercase()) }
+
         for (name in parsed.candidateCardNames) {
+            val low = name.lowercase()
+            if (hasMega && !low.startsWith("mega ")) {
+                if (hasEx && !low.endsWith(" ex")) expandedCandidates.add("Mega $name ex")
+                expandedCandidates.add("Mega $name")
+            }
+            for (op in ownerPrefixes) {
+                if (!low.startsWith(op.lowercase())) {
+                    if (hasEx && !low.endsWith(" ex")) expandedCandidates.add("$op$name ex")
+                    expandedCandidates.add("$op$name")
+                }
+            }
+            if (hasEx && !low.endsWith(" ex")) {
+                expandedCandidates.add("$name ex")
+            }
+            expandedCandidates.add(name)
+        }
+
+        // 3. 按字号与修饰词优先级遍历候选卡名 + 招式上下文精准消歧
+        for (name in expandedCandidates) {
             val exact = dbHelper.findBestPrintByNameAndContext(name, fullLower, parsed.candidateLocalNumber)
             if (exact != null) return exact
         }
-        for (name in parsed.candidateCardNames) {
-            val fuzzy = dbHelper.findByFuzzyName(name, minScore = 0.82)
+        for (name in expandedCandidates) {
+            val fuzzy = dbHelper.findByFuzzyName(name, minScore = 0.80)
             if (fuzzy != null) return fuzzy
         }
 

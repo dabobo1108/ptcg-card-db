@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Track B: 从本地 ptcg_cards.db 读取目标系列卡牌，并发下载官方高清英文卡图，
-并合成为 1280x2772 竖屏 PTCG Live 放大卡模拟画面，推送至 Android 14 模拟器进行真机 OCR + 翻译全量质检。
+Track B: 从本地 ptcg_cards.db 读取目标系列卡牌（支持 16 分片并行全量测试），
+并发下载官方高清英文卡图，并合成为 1280x2772 竖屏 PTCG Live 放大卡模拟画面。
 """
 import argparse
 import concurrent.futures
@@ -15,7 +15,7 @@ from PIL import Image
 USER_AGENT = "Mozilla/5.0 (compatible; PTCGL-CI-Test/1.0)"
 
 
-def select_cards(db_path: str, sets_arg: str, max_cards: int):
+def select_cards(db_path: str, sets_arg: str, max_cards: int, shard_index: int = -1, shard_total: int = 1):
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
     if sets_arg.strip().upper() == "ALL":
@@ -23,7 +23,7 @@ def select_cards(db_path: str, sets_arg: str, max_cards: int):
             """
             SELECT card_id, set_id, ptcgl_code, local_id, name_en, name_zh, category, zh_source
             FROM cards
-            ORDER BY set_id DESC, CAST(local_id_norm AS INTEGER) ASC
+            ORDER BY set_id DESC, CAST(local_id_norm AS INTEGER) ASC, card_id ASC
             """
         ).fetchall()
     else:
@@ -34,19 +34,21 @@ def select_cards(db_path: str, sets_arg: str, max_cards: int):
             SELECT card_id, set_id, ptcgl_code, local_id, name_en, name_zh, category, zh_source
             FROM cards
             WHERE set_id IN ({placeholders})
-            ORDER BY set_id DESC, CAST(local_id_norm AS INTEGER) ASC
+            ORDER BY set_id DESC, CAST(local_id_norm AS INTEGER) ASC, card_id ASC
             """,
             set_list,
         ).fetchall()
     conn.close()
 
-    if len(rows) <= max_cards:
+    # 分片模式：将全部卡牌均匀切分为 shard_total 份，互不重叠
+    if shard_index >= 0 and shard_total > 1:
+        rows = [r for idx, r in enumerate(rows) if idx % shard_total == shard_index]
+
+    if max_cards <= 0 or len(rows) <= max_cards:
         return rows
 
-    # 均匀抽样覆盖普通卡、训练家、ex 和尾部高稀有度异画全图卡
     step = len(rows) / float(max_cards)
-    sampled = [rows[int(i * step)] for i in range(max_cards)]
-    return sampled
+    return [rows[int(i * step)] for i in range(max_cards)]
 
 
 def build_tcgdex_image_url(set_id: str, local_id: str) -> str:
@@ -68,7 +70,6 @@ def download_and_compose(row, out_dir: str):
         with open(raw_path, "wb") as f:
             f.write(data)
 
-        # 合成为真实 1280x2772 竖屏放大卡画面（卡牌位于 x=64..1216, y=220..1860，底部留白模拟状态栏）
         with Image.open(raw_path) as card_img:
             card_rgb = card_img.convert("RGB")
             canvas = Image.new("RGB", (1280, 2772), (18, 22, 30))
@@ -82,7 +83,7 @@ def download_and_compose(row, out_dir: str):
             paste_x = (1280 - target_w) // 2
             paste_y = 230
             canvas.paste(resized, (paste_x, paste_y))
-            canvas.save(out_path, format="JPEG", quality=92)
+            canvas.save(out_path, format="JPEG", quality=90)
 
         os.remove(raw_path)
         return {
@@ -96,7 +97,7 @@ def download_and_compose(row, out_dir: str):
             "category": category or "",
             "zh_source": zh_source or "",
         }
-    except Exception as e:
+    except Exception:
         if os.path.exists(raw_path):
             os.remove(raw_path)
         return None
@@ -107,15 +108,17 @@ def main():
     parser.add_argument("--db", required=True)
     parser.add_argument("--sets", default="me02,me01,sv09,sv08")
     parser.add_argument("--max-cards", type=int, default=120)
+    parser.add_argument("--shard-index", type=int, default=-1)
+    parser.add_argument("--shard-total", type=int, default=1)
     parser.add_argument("--out-dir", required=True)
     args = parser.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
-    rows = select_cards(args.db, args.sets, args.max_cards)
-    print(f"Selected {len(rows)} cards from sets={args.sets} (max={args.max_cards})")
+    rows = select_cards(args.db, args.sets, args.max_cards, args.shard_index, args.shard_total)
+    print(f"Selected {len(rows)} cards (sets={args.sets}, shard={args.shard_index}/{args.shard_total})")
 
     manifest = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         futures = [pool.submit(download_and_compose, r, args.out_dir) for r in rows]
         for fut in concurrent.futures.as_completed(futures):
             item = fut.result()
