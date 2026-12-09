@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="68dp"
+    android:layout_height="68dp"
+    android:elevation="10dp">
+
+    <ImageView
+        android:id="@+id/iv_pokeball"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="精灵球翻译按钮"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_pokeball_fab" />
+</FrameLayout>

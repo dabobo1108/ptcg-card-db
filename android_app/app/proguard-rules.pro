@@ -1,0 +1,2 @@
+-keep class com.ptcgl.translator.model.** { *; }
+-dontwarn okhttp3.**

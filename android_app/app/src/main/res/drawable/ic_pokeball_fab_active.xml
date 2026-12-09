@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="68dp"
+    android:height="68dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- 外圈深色描边底盘 -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M50,4 A46,46 0 1,0 50,96 A46,46 0 1,0 50,4 Z" />
+
+    <!-- 上半红球 -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M9,50 A41,41 0 0,1 91,50 L9,50 Z" />
+
+    <!-- 上半高光弧 -->
+    <path
+        android:fillColor="#FCA5A5"
+        android:fillAlpha="0.5"
+        android:pathData="M22,26 A34,34 0 0,1 52,14 A30,30 0 0,0 26,33 Z" />
+
+    <!-- 下半白球 -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M9,50 A41,41 0 0,0 91,50 L9,50 Z" />
+
+    <!-- 中间黑色腰带 -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M6,44.5 L94,44.5 L94,55.5 L6,55.5 Z" />
+
+    <!-- 中心按钮外环 -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M50,33 A17,17 0 1,0 50,67 A17,17 0 1,0 50,33 Z" />
+
+    <!-- 中心白底 -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M50,38.5 A11.5,11.5 0 1,0 50,61.5 A11.5,11.5 0 1,0 50,38.5 Z" />
+
+    <!-- 自动跟随激活态：发光蓝心 -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M50,42 A8,8 0 1,0 50,58 A8,8 0 1,0 50,42 Z" />
+</vector>

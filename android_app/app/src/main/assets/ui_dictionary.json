@@ -1,0 +1,119 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "description": "Pokémon TCG Live 常见界面按钮、菜单、对战阶段与提示语中英对照词典（L2 零延迟翻译）"
+  },
+  "exact_phrases": {
+    "Play": "开始对战",
+    "Ranked": "排位赛",
+    "Casual": "休闲赛",
+    "Standard": "标准赛制",
+    "Expanded": "开放赛制",
+    "Decks": "卡组",
+    "Deck Editor": "卡组编辑",
+    "Create New Deck": "新建卡组",
+    "Import Deck": "导入卡组",
+    "Export Deck": "导出卡组",
+    "Test Deck": "测试卡组",
+    "Set Active": "设为当前卡组",
+    "Shop": "商店",
+    "Battle Pass": "对战通行证",
+    "Daily Quests": "每日任务",
+    "Profile": "个人资料",
+    "Settings": "设置",
+    "Collection": "卡牌收藏",
+    "Exchange": "合成兑换",
+    "Available": "可用",
+    "Owned": "已拥有",
+    "End Turn": "结束回合",
+    "Pass Turn": "跳过回合",
+    "Done": "完成",
+    "Confirm": "确认",
+    "Cancel": "取消",
+    "Continue": "继续",
+    "Concede": "投降",
+    "Retreat": "撤退",
+    "Attack": "使用招式",
+    "Ability": "发动特性",
+    "Evolve": "进化",
+    "Attach Energy": "附加能量",
+    "Play to Bench": "放置到备战区",
+    "Play to Active": "放置到战斗场",
+    "Choose a new Active Pokémon": "选择一只新的战斗宝可梦",
+    "Choose a Pokémon": "选择一只宝可梦",
+    "Select a card": "选择一张卡",
+    "Select cards": "选择卡牌",
+    "Choose who goes first": "选择先攻或后攻",
+    "Go First": "我方先攻",
+    "Go Second": "我方后攻",
+    "Heads": "正面",
+    "Tails": "反面",
+    "Coin Flip": "掷硬币",
+    "Mulligan": "重新抽牌（无基础宝可梦）",
+    "Your Turn": "你的回合",
+    "Opponent's Turn": "对手的回合",
+    "Setup": "对战准备",
+    "Victory": "胜利",
+    "Defeat": "失败",
+    "Draw": "平局",
+    "Take a Prize card": "拿取1张奖赏卡",
+    "Take 2 Prize cards": "拿取2张奖赏卡",
+    "No valid targets": "没有合法目标",
+    "Waiting for opponent": "等待对手操作",
+    "Opponent is thinking": "对手思考中",
+    "Connection lost": "网络连接断开",
+    "Reconnecting": "正在重新连接",
+    "Battle Log": "对战记录",
+    "Discard Pile": "弃牌区",
+    "Lost Zone": "放逐区",
+    "View Deck": "查看牌库",
+    "View Discard": "查看弃牌区",
+    "Filter": "筛选",
+    "Sort": "排序",
+    "Search": "搜索",
+    "Credits": "合成点数",
+    "Crystals": "水晶",
+    "Coins": "金币",
+    "Redeem": "兑换码",
+    "Claim": "领取奖励",
+    "Claim All": "一键领取"
+  },
+  "regex_patterns": [
+    {
+      "pattern": "(?i)Select up to (\\d+) cards?",
+      "replacement": "最多选择 $1 张卡"
+    },
+    {
+      "pattern": "(?i)Select (\\d+) cards?",
+      "replacement": "请选择 $1 张卡"
+    },
+    {
+      "pattern": "(?i)Choose up to (\\d+) Pok[eé]mon",
+      "replacement": "最多选择 $1 只宝可梦"
+    },
+    {
+      "pattern": "(?i)Draw (\\d+) cards?",
+      "replacement": "抽 $1 张卡"
+    },
+    {
+      "pattern": "(?i)Take (\\d+) Prize cards?",
+      "replacement": "拿取 $1 张奖赏卡"
+    },
+    {
+      "pattern": "(?i)Discard (\\d+) cards?",
+      "replacement": "丢弃 $1 张卡"
+    },
+    {
+      "pattern": "(?i)Attach (\\d+) Energy",
+      "replacement": "附加 $1 张能量"
+    },
+    {
+      "pattern": "(?i)Heal (\\d+) damage",
+      "replacement": "恢复 $1 点伤害"
+    },
+    {
+      "pattern": "(?i)(\\d+)s remaining",
+      "replacement": "剩余 $1 秒"
+    }
+  ]
+}
