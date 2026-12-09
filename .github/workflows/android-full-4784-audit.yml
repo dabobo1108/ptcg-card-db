@@ -1,0 +1,181 @@
+name: Android 14 Full 4784 Cards Parallel Audit (16 Shards)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  shard-audit:
+    name: Shard ${{ matrix.shard }} / 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow
+        run: pip install --quiet pillow
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Fetch Shard ${{ matrix.shard }} / 16 Official Card Frames (~299 cards)
+        run: |
+          python3 scripts/fetch_test_cards.py \
+            --db android_app/app/src/main/assets/ptcg_cards.db \
+            --sets ALL \
+            --max-cards 0 \
+            --shard-index ${{ matrix.shard }} \
+            --shard-total 16 \
+            --out-dir android_app/app/src/androidTest/assets/batch_cards
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Prepare Shard Runner Script
+        env:
+          SHARD_ID: ${{ matrix.shard }}
+        run: |
+          cat << 'RUNNER_EOF' > run_shard.sh
+          #!/usr/bin/env bash
+          set -e
+          mkdir -p shard_out
+          adb logcat -G 16M || true
+          adb logcat -c
+          set +e
+          (cd android_app && gradle connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.ptcgl.translator.CardBatchAuditTest \
+            --no-daemon)
+          TEST_EXIT=$?
+          set -e
+          adb logcat -d -s PTCGL_BATCH_AUDIT > "shard_out/shard_${SHARD_ID}_logcat.txt" || true
+          tail -n 10 "shard_out/shard_${SHARD_ID}_logcat.txt" || true
+          exit $TEST_EXIT
+          RUNNER_EOF
+          chmod +x run_shard.sh
+
+      - name: Boot Android 14 Emulator & Audit Shard ${{ matrix.shard }}
+        env:
+          SHARD_ID: ${{ matrix.shard }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash ./run_shard.sh
+
+      - name: Upload Shard ${{ matrix.shard }} Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-log-${{ matrix.shard }}
+          path: shard_out/
+          retention-days: 7
+
+  merge-all-4784-reports:
+    name: Merge All 16 Shards into Final 4784-Card Report
+    needs: shard-audit
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download All 16 Shard Logs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-log-*
+          path: all_shards
+          merge-multiple: true
+
+      - name: Merge & Summarize All 4784 Cards
+        run: |
+          python3 - << 'PYEOF'
+          import csv, glob, os, re
+          from collections import Counter, defaultdict
+
+          os.makedirs("merged_report", exist_ok=True)
+          pat = re.compile(
+              r"PTCGL_BATCH_AUDIT:\s+\[\d+/\d+\]\s+(\S+)\s+\((.*?)\)\s+=>\s+(PASS|MIXED_EN|MISMATCH)\s+\|\s+(.*?)\s+\|\s+(-?\d+)ms"
+          )
+
+          rows = []
+          seen = set()
+          for path in sorted(glob.glob("all_shards/shard_*_logcat.txt")):
+              with open(path, encoding="utf-8", errors="ignore") as f:
+                  for line in f:
+                      m = pat.search(line)
+                      if m:
+                          cid, name_en, status, actual, ms = m.groups()
+                          if cid not in seen:
+                              seen.add(cid)
+                              set_id = cid.split("-")[0]
+                              rows.append((cid, set_id, name_en, status, actual, int(ms)))
+
+          rows.sort(key=lambda x: x[0])
+          with open("merged_report/all_4784_cards_audit_report.csv", "w", encoding="utf-8-sig", newline="") as f:
+              w = csv.writer(f)
+              w.writerow(["card_id", "set_id", "expected_en", "status", "actual_title", "latency_ms"])
+              w.writerows(rows)
+
+          fails = [r for r in rows if r[3] != "PASS"]
+          with open("merged_report/all_4784_failures_only.csv", "w", encoding="utf-8-sig", newline="") as f:
+              w = csv.writer(f)
+              w.writerow(["card_id", "set_id", "expected_en", "status", "actual_title", "latency_ms"])
+              w.writerows(fails)
+
+          c = Counter(r[3] for r in rows)
+          total = len(rows)
+          by_set = defaultdict(Counter)
+          for r in rows:
+              by_set[r[1]][r[3]] += 1
+
+          summary_lines = [
+              "=== PTCG Live Translator Full 4784-Card Android 14 Audit ===",
+              f"Total cards audited : {total}",
+              f"PASS (Exact + Pure) : {c['PASS']} ({c['PASS']*100.0/max(1,total):.2f}%)",
+              f"MIXED_EN            : {c['MIXED_EN']} ({c['MIXED_EN']*100.0/max(1,total):.2f}%)",
+              f"MISMATCH            : {c['MISMATCH']} ({c['MISMATCH']*100.0/max(1,total):.2f}%)",
+              "",
+              "=== Breakdown by Set ===",
+          ]
+          for sid in sorted(by_set.keys()):
+              sc = by_set[sid]
+              st = sum(sc.values())
+              summary_lines.append(
+                  f"  {sid:8s} | total={st:3d} | PASS={sc['PASS']:3d} ({sc['PASS']*100.0/st:5.1f}%) | MIXED={sc['MIXED_EN']:2d} | MISMATCH={sc['MISMATCH']:2d}"
+              )
+
+          summary_text = "\n".join(summary_lines) + "\n"
+          with open("merged_report/all_4784_summary.txt", "w", encoding="utf-8") as f:
+              f.write(summary_text)
+          print(summary_text)
+          PYEOF
+
+      - name: Upload Merged 4784-Card Final Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-4784-cards-merged-report
+          path: merged_report/
+          retention-days: 14
