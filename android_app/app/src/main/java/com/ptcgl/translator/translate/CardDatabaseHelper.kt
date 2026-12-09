@@ -334,7 +334,7 @@ class CardDatabaseHelper(private val context: Context) {
 
     companion object {
         const val DB_NAME = "ptcg_cards.db"
-        const val EXPECTED_DB_VERSION_INT = 4
+        const val EXPECTED_DB_VERSION_INT = 5
         private const val CARD_COLUMNS =
             "card_id, set_id, ptcgl_code, local_id, local_id_norm, " +
                 "name_en, name_zh, category, hp, types, " +

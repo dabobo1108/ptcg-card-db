@@ -146,6 +146,9 @@ class CardOcrEngine {
         s = s.replace(Regex("""(?i)^(BASIC|STAGE\s*[12]|TRAINER|ITEM|SUPPORTER|STADIUM|TERA)\s+"""), "")
         s = s.replace(Regex("""(?i)\bHP\s*\d{2,3}\b"""), "")
         s = s.replace(Regex("""(?i)\b\d{2,3}\s*HP\b"""), "")
+        s = s.replace(Regex("""(?i)([a-z])ex\s*\d{2,3}$"""), "$1 ex")
+        s = s.replace(Regex("""(?i)([a-z])ex$"""), "$1 ex")
+        s = s.replace(Regex("""(?i)([a-z])\d{2,3}$"""), "$1")
         s = s.replace(Regex("""\s+\d{1,3}[+\-×x]?$"""), "")
         s = s.replace(Regex("""\s+"""), " ").trim()
         if (s.uppercase() in headerNoiseTokens) return ""
