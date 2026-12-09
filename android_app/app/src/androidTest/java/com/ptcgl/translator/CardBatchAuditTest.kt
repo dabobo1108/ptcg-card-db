@@ -25,8 +25,8 @@ import java.io.FileOutputStream
 
 /**
  * 轨道 B：全卡面真机批量 OCR + 翻译 + 悬浮窗效果质检
- * 读取 GitHub Actions 推送至应用专属目录的真实官方英文卡图，逐张跑完真实 ML Kit OCR 与纯中文翻译管线，
- * 输出完整 CSV 报表，并将失败/中英混杂卡牌（及首批通过样本）的原图 + 悬浮窗翻译渲染对比图保存为 PNG。
+ * 从 androidTest/assets/batch_cards/ 读取 GitHub Actions 预置的官方英文卡图（不受 App 重装清理影响），
+ * 逐张跑完真实 ML Kit OCR 与纯中文翻译管线，输出 CSV 报表与渲染对比图。
  */
 @RunWith(AndroidJUnit4::class)
 class CardBatchAuditTest {
@@ -100,22 +100,23 @@ class CardBatchAuditTest {
     @Test
     fun runBatchCardAuditOnRealEmulator() = runBlocking {
         val targetCtx = InstrumentationRegistry.getInstrumentation().targetContext
-        val externalRoot = targetCtx.getExternalFilesDir(null)
-        val inputDir = File(externalRoot, "batch_cards")
-        val manifestFile = File(inputDir, "manifest.json")
+        val testCtx = InstrumentationRegistry.getInstrumentation().context
 
-        if (!manifestFile.exists()) {
-            Log.i(tag, "No batch_cards/manifest.json found at ${manifestFile.absolutePath}; skipping batch audit.")
+        val manifestText = try {
+            testCtx.assets.open("batch_cards/manifest.json").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            Log.i(tag, "No batch_cards/manifest.json bundled in androidTest assets; skipping batch audit.")
             return@runBlocking
         }
 
+        val externalRoot = targetCtx.getExternalFilesDir(null)
         val outputDir = File(externalRoot, "batch_results").apply { mkdirs() }
         val previewsDir = File(outputDir, "previews").apply { mkdirs() }
         val csvFile = File(outputDir, "card_audit_report.csv")
         val summaryFile = File(outputDir, "summary.txt")
 
         val pipeline = TranslationPipeline(targetCtx)
-        val items = JSONArray(manifestFile.readText(Charsets.UTF_8))
+        val items = JSONArray(manifestText)
 
         val csvLines = mutableListOf(
             "card_id,set_id,ptcgl_code,local_id,expected_en,expected_zh,actual_title,source_badge,latency_ms,matched,pure_chinese,status,body_preview"
@@ -137,10 +138,12 @@ class CardBatchAuditTest {
             val expectedEn = obj.optString("name_en", "")
             val expectedZh = obj.optString("name_zh", "")
 
-            val imgFile = File(inputDir, fileName)
-            if (!imgFile.exists()) continue
+            val fullBmp = try {
+                testCtx.assets.open("batch_cards/$fileName").use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) {
+                null
+            } ?: continue
 
-            val fullBmp = BitmapFactory.decodeFile(imgFile.absolutePath) ?: continue
             val cropped = RoiCropper.cropForCardZoom(fullBmp)
             fullBmp.recycle()
 

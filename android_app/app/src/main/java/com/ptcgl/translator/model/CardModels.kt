@@ -28,13 +28,40 @@ data class CardRecord(
         val header = buildString {
             append(nameZh ?: nameEn)
             if (hp != null && hp > 0) append("  HP $hp")
-            if (types.isNotBlank()) append(" [$types]")
+            val zhTypes = translateTypesToChinese(types)
+            if (zhTypes.isNotBlank()) append(" [$zhTypes]")
         }
         parts.add(header)
         if (!abilitiesZh.isNullOrBlank()) parts.add(abilitiesZh)
         if (!attacksZh.isNullOrBlank()) parts.add(attacksZh)
         if (!effectZh.isNullOrBlank()) parts.add(effectZh)
         return parts.joinToString("\n\n")
+    }
+
+    companion object {
+        private val TYPE_EN_TO_ZH = mapOf(
+            "grass" to "草",
+            "fire" to "火",
+            "water" to "水",
+            "lightning" to "雷",
+            "psychic" to "超",
+            "fighting" to "斗",
+            "darkness" to "恶",
+            "metal" to "钢",
+            "dragon" to "龙",
+            "colorless" to "无",
+            "fairy" to "妖"
+        )
+
+        fun translateTypesToChinese(raw: String): String {
+            if (raw.isBlank()) return ""
+            return raw.split(",", "/", "|", " ")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("/") { token ->
+                    TYPE_EN_TO_ZH[token.lowercase()] ?: token
+                }
+        }
     }
 }
 
